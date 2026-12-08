@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BugSense AI — AI-Powered Software Bug Analysis</title>
+    <link
+      rel="preload"
+      as="image"
+      href="/images/bugsense-background.webp"
+      type="image/webp"
+      fetchpriority="high"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('bugsense-theme');
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (saved === 'dark' || (!saved && prefersDark)) {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {
+          // Ignore storage errors in restricted environments
+        }
+
+        try {
+          var hasGpu = false;
+          var canvas = document.createElement('canvas');
+          var gl =
+            canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: true }) ||
+            canvas.getContext('webgl', { failIfMajorPerformanceCaveat: true }) ||
+            canvas.getContext('experimental-webgl');
+          if (gl) {
+            hasGpu = true;
+            var dbg = gl.getExtension('WEBGL_debug_renderer_info');
+            if (dbg) {
+              var renderer = String(
+                gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || ''
+              );
+              if (/swiftshader|llvmpipe|softpipe|software|basic render driver|mesa/i.test(renderer)) {
+                hasGpu = false;
+              }
+            }
+          }
+          var lowCores =
+            typeof navigator.hardwareConcurrency === 'number' &&
+            navigator.hardwareConcurrency <= 4;
+          var reducedMotion =
+            window.matchMedia &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          var perfLite = !hasGpu || lowCores || reducedMotion;
+          if (perfLite) {
+            document.documentElement.classList.add('perf-lite');
+          }
+          window.__BUGSENSE_PERF_LITE__ = perfLite;
+        } catch (e) {
+          document.documentElement.classList.add('perf-lite');
+          window.__BUGSENSE_PERF_LITE__ = true;
+        }
+      })();
+    </script>
+  </head>
+  <body class="bg-transparent text-slate-900 antialiased dark:text-slate-100">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

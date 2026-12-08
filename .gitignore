@@ -1,0 +1,29 @@
+# Secrets
+.env
+*.env
+backend/.env
+frontend/.env
+
+# Python
+venv/
+venv312/
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+dist/
+
+# Data and models (large or regenerable)
+backend/data/chroma_db/
+backend/data/history.db
+backend/data/eval_results.jsonl
+backend/models/
+*.safetensors
+*.bin
+out.json
+cloudflared
+
+# OS/editor
+.DS_Store
+.vscode/
