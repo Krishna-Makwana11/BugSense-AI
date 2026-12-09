@@ -25,6 +25,12 @@ app.add_middleware(
 @app.on_event("startup")
 def startup():
     db.init_db()
+    try:
+        from rag.retriever import _load
+        _load()
+        print("RAG ready")
+    except Exception as e:
+        print("RAG warm-up failed:", e)
 
 
 @app.get("/")

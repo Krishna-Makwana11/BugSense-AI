@@ -1,4 +1,6 @@
 """Semantic search over the bug knowledge base."""
+import threading
+
 import chromadb
 from sentence_transformers import SentenceTransformer
 
@@ -6,14 +8,16 @@ from app.config import settings
 
 _model = None
 _col = None
+_lock = threading.Lock()
 
 
 def _load():
     global _model, _col
-    if _model is None:
-        _model = SentenceTransformer("all-MiniLM-L6-v2")
-        client = chromadb.PersistentClient(path=str(settings.CHROMA_DIR))
-        _col = client.get_collection("bugs")
+    with _lock:
+        if _model is None:
+            _model = SentenceTransformer("all-MiniLM-L6-v2")
+            client = chromadb.PersistentClient(path=str(settings.CHROMA_DIR))
+            _col = client.get_collection("bugs")
     return _model, _col
 
 
