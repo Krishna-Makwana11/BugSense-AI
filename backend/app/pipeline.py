@@ -41,9 +41,25 @@ def analyze(code: str, error: str, language: str) -> dict:
     draft = get_draft(code, error, language)
     prompt = build_user_prompt(code, error, language, similar=similar, draft=draft)
     report = ask_gemini(prompt)
-    report["similar_bugs"] = [
-        {"title": f"{s['bug_type']} (similarity {s['similarity']})", "fix": s["root_cause"]}
-        for s in similar
-    ]
+    verdict = report.get("verdict", "bug_found")
+
+    if verdict == "bug_found":
+        report["similar_bugs"] = [
+            {"title": f"{s['bug_type']} (similarity {s['similarity']})", "fix": s["root_cause"]}
+            for s in similar
+        ]
+    else:
+        # Keep the same response fields so the API contract and database stay unchanged.
+        reason = report.get("verdict_reason") or report.get("explanation", "")
+        if verdict == "no_bug":
+            report["bug_type"] = "no bug"
+            report["root_cause"] = reason or "The code looks correct and would not cause this error."
+        else:
+            report["bug_type"] = "mismatch"
+            report["root_cause"] = reason or "The error message does not match the code."
+        report["fixed_code"] = code        # the user's own code, unchanged
+        report["prevention"] = ""
+        report["similar_bugs"] = []        # no bug, so past bugs are not relevant
+
     report["model_used"] = settings.GEMINI_MODEL + (" + fine-tuned draft" if draft else "")
     return report

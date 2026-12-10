@@ -77,3 +77,37 @@ console.log(getActiveUserEmails(users));`,
     at OrderTotalCalculator.main(OrderTotalCalculator.java:12)`,
   },
 };
+
+/**
+ * Additional mock-mode examples covering "no bug" and "mismatch" responses.
+ */
+export const MOCK_SPECIAL_EXAMPLES = {
+  no_bug: {
+    language: 'Python',
+    label: 'No Bug',
+    code: `def is_palindrome(text):
+    """Return True when the normalized alphanumeric text is a palindrome."""
+    if not isinstance(text, str):
+        return False
+    cleaned = ''.join(ch.lower() for ch in text if ch.isalnum())
+    return cleaned == cleaned[::-1]
+
+
+print(is_palindrome("Racecar"))`,
+    error_message: '',
+  },
+  mismatch: {
+    language: 'Python',
+    label: 'Mismatch',
+    code: `def format_currency(amount, symbol="$"):
+    """Format a numeric amount as currency."""
+    if amount is None:
+        return f"{symbol}0.00"
+    return f"{symbol}{float(amount):,.2f}"
+
+
+print(format_currency(1250.5))`,
+    error_message: `Exception in thread "main" java.lang.NullPointerException: Cannot invoke "UserSession.getToken()" because "session" is null
+    at AuthController.authenticate(AuthController.java:42)`,
+  },
+};

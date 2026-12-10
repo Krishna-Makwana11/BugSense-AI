@@ -31,9 +31,27 @@ const BUG_TYPE_STYLES = {
     'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/60',
   'string handling':
     'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/70 dark:text-blue-300 dark:border-blue-800/60',
+  'no bug':
+    'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/60',
+  mismatch:
+    'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-800/60',
   other:
     'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
 };
+
+const BUG_TYPE_LABELS = {
+  'no bug': 'No Bug',
+  mismatch: 'Mismatch',
+};
+
+/**
+ * Formats raw bug_type strings into display labels, mapping special statuses.
+ */
+export function formatBugTypeLabel(bugType) {
+  const raw = (bugType || 'other').trim();
+  const normalized = raw.toLowerCase();
+  return BUG_TYPE_LABELS[normalized] || raw || 'other';
+}
 
 const DEFAULT_BADGE_STYLE =
   'bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700';
@@ -44,6 +62,7 @@ const DEFAULT_BADGE_STYLE =
 const BugTypeBadge = memo(function BugTypeBadge({ bugType, size = 'md' }) {
   const normalized = (bugType || 'other').trim().toLowerCase();
   const colorClasses = BUG_TYPE_STYLES[normalized] || DEFAULT_BADGE_STYLE;
+  const label = formatBugTypeLabel(bugType);
 
   const sizeClasses =
     size === 'sm' ? 'px-3 py-1 text-xs' : 'px-3 py-1 text-xs sm:text-sm';
@@ -53,7 +72,7 @@ const BugTypeBadge = memo(function BugTypeBadge({ bugType, size = 'md' }) {
       className={`inline-flex items-center gap-2 rounded-full border font-medium capitalize tracking-tight ${sizeClasses} ${colorClasses}`}
     >
       <span className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />
-      {bugType || 'other'}
+      {label}
     </span>
   );
 });

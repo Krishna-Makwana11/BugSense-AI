@@ -9,6 +9,7 @@ import {
 } from 'react';
 import {
   AlertTriangle,
+  CheckCircle2,
   Eraser,
   FileCode2,
   Loader2,
@@ -23,7 +24,11 @@ import FallbackCodeEditor from '../components/FallbackCodeEditor';
 import LanguageSelect from '../components/LanguageSelect';
 import ResultCard from '../components/ResultCard';
 import SkeletonCard from '../components/SkeletonCard';
-import { BUG_EXAMPLES, LANGUAGES } from '../utils/examples';
+import {
+  BUG_EXAMPLES,
+  LANGUAGES,
+  MOCK_SPECIAL_EXAMPLES,
+} from '../utils/examples';
 
 const LazyCodeEditor = lazy(() => import('../components/CodeEditor'));
 
@@ -111,8 +116,8 @@ const AnalyzePage = memo(function AnalyzePage({ isDark }) {
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, []);
 
-  const handleLoadExample = useCallback((lang) => {
-    const example = BUG_EXAMPLES[lang];
+  const handleLoadExample = useCallback((key) => {
+    const example = BUG_EXAMPLES[key] || MOCK_SPECIAL_EXAMPLES[key];
     if (!example) return;
     codeRef.current = example.code;
     errorRef.current = example.error_message;
@@ -121,7 +126,7 @@ const AnalyzePage = memo(function AnalyzePage({ isDark }) {
     setErrorMessage(example.error_message);
     setError('');
     setResult(null);
-    toast.success(`Loaded ${example.language} example`);
+    toast.success(`Loaded ${example.label || example.language} example`);
   }, []);
 
   const handleClear = useCallback(() => {
@@ -176,6 +181,28 @@ const AnalyzePage = memo(function AnalyzePage({ isDark }) {
               {lang}
             </button>
           ))}
+          {IS_MOCK_MODE && (
+            <>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => handleLoadExample('no_bug')}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-emerald-300/80 bg-white/80 px-4 py-2 text-xs font-medium text-emerald-800 shadow-xs transition-[border-color,background-color,color] hover:border-emerald-400 hover:bg-emerald-50/90 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-500/30 dark:bg-slate-900/75 dark:text-emerald-300 dark:hover:border-emerald-400/50 dark:hover:bg-emerald-950/50"
+              >
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                No Bug
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => handleLoadExample('mismatch')}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-amber-300/80 bg-white/80 px-4 py-2 text-xs font-medium text-amber-800 shadow-xs transition-[border-color,background-color,color] hover:border-amber-400 hover:bg-amber-50/90 focus:outline-none focus:ring-2 focus:ring-amber-500/30 disabled:cursor-not-allowed disabled:opacity-50 dark:border-amber-500/30 dark:bg-slate-900/75 dark:text-amber-300 dark:hover:border-amber-400/50 dark:hover:bg-amber-950/50"
+              >
+                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                Mismatch
+              </button>
+            </>
+          )}
         </div>
       </div>
 

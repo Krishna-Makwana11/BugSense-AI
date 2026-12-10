@@ -188,6 +188,54 @@ console.log(getActiveUserEmails(users));`,
     model_used: 'mock-preview-analyzer',
     created_at: new Date(Date.now() - 1000 * 60 * 60 * 19).toISOString(),
   },
+  {
+    id: 104,
+    language: 'Python',
+    code: `def is_palindrome(text):
+    """Return True when the normalized alphanumeric text is a palindrome."""
+    if not isinstance(text, str):
+        return False
+    cleaned = ''.join(ch.lower() for ch in text if ch.isalnum())
+    return cleaned == cleaned[::-1]
+
+
+print(is_palindrome("Racecar"))`,
+    error_message: '',
+    bug_type: 'no bug',
+    root_cause:
+      'No syntax errors, runtime exceptions, or logic defects were found in the submitted Python code.',
+    explanation:
+      'The function validates that the input is a string before normalizing alphanumeric characters and checking symmetry with a reversed slice. No remediation is required.',
+    fixed_code: '',
+    prevention: '',
+    similar_bugs: [],
+    model_used: 'mock-preview-analyzer',
+    created_at: new Date(Date.now() - 1000 * 60 * 8).toISOString(),
+  },
+  {
+    id: 105,
+    language: 'Python',
+    code: `def format_currency(amount, symbol="$"):
+    """Format a numeric amount as currency."""
+    if amount is None:
+        return f"{symbol}0.00"
+    return f"{symbol}{float(amount):,.2f}"
+
+
+print(format_currency(1250.5))`,
+    error_message: `Exception in thread "main" java.lang.NullPointerException: Cannot invoke "UserSession.getToken()" because "session" is null
+    at AuthController.authenticate(AuthController.java:42)`,
+    bug_type: 'mismatch',
+    root_cause:
+      'The provided Java NullPointerException stack trace in AuthController.authenticate does not come from the submitted Python format_currency code.',
+    explanation:
+      'Make sure the source code and traceback come from the same file and language runtime. Paste AuthController.java alongside the Java exception, or clear the unrelated error message before analyzing format_currency.',
+    fixed_code: '',
+    prevention: '',
+    similar_bugs: [],
+    model_used: 'mock-preview-analyzer',
+    created_at: new Date(Date.now() - 1000 * 60 * 4).toISOString(),
+  },
 ];
 
 let memoryMockHistory = null;
@@ -227,6 +275,51 @@ function delay(ms) {
 function buildMockAnalysis({ language, code, error_message }) {
   const normalizedCode = (code || '').toLowerCase();
   const normalizedErr = (error_message || '').toLowerCase();
+
+  // Mock "mismatch" detection: explicit mismatch example or cross-language error trace
+  const hasJavaTrace =
+    normalizedErr.includes('java.lang.') || normalizedErr.includes('.java:');
+  const hasPythonTrace =
+    normalizedErr.includes('traceback (most recent call last)') ||
+    normalizedErr.includes('.py"');
+  const hasJsTrace =
+    normalizedErr.includes('cannot read properties') ||
+    normalizedErr.includes('.js:');
+
+  if (
+    normalizedErr.includes('mismatch') ||
+    (normalizedCode.includes('format_currency') && hasJavaTrace) ||
+    (language === 'Python' && (hasJavaTrace || hasJsTrace)) ||
+    (language === 'JavaScript' && (hasJavaTrace || hasPythonTrace)) ||
+    (language === 'Java' && (hasPythonTrace || hasJsTrace))
+  ) {
+    return {
+      bug_type: 'mismatch',
+      root_cause: `The submitted error message does not match your ${language} source code.`,
+      explanation:
+        'The stack trace appears to reference a different file, symbol, or runtime language than the code shown in the editor. Paste the matching source file or clear the unrelated traceback and try again.',
+      fixed_code: '',
+      prevention: '',
+      similar_bugs: [],
+    };
+  }
+
+  // Mock "no bug" detection: clean no-bug example or explicit no-bug input without an error
+  if (
+    normalizedCode.includes('no bug') ||
+    normalizedErr.includes('no bug') ||
+    (!normalizedErr.trim() && normalizedCode.includes('is_palindrome'))
+  ) {
+    return {
+      bug_type: 'no bug',
+      root_cause: `No syntax errors, runtime exceptions, or logic defects were detected in your ${language} snippet.`,
+      explanation:
+        'Mock mode verified input guards and return logic in this snippet and found no failing paths. No code changes are needed.',
+      fixed_code: '',
+      prevention: '',
+      similar_bugs: [],
+    };
+  }
 
   // Match pre-built language templates if they resemble known patterns
   if (

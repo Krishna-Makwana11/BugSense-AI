@@ -28,7 +28,7 @@ import {
   formatApiError,
   getHistory,
 } from '../api/client';
-import BugTypeBadge from '../components/BugTypeBadge';
+import BugTypeBadge, { formatBugTypeLabel } from '../components/BugTypeBadge';
 import CodePreview from '../components/CodePreview';
 import ResultCard from '../components/ResultCard';
 import { LANGUAGES } from '../utils/examples';
@@ -222,7 +222,7 @@ const HistoryPage = memo(function HistoryPage({ isDark }) {
   }, []);
 
   const availableBugTypes = useMemo(() => {
-    const types = new Set();
+    const types = new Set(['no bug', 'mismatch']);
     items.forEach((item) => {
       if (item.bug_type) {
         types.add(String(item.bug_type).trim().toLowerCase());
@@ -399,7 +399,7 @@ const HistoryPage = memo(function HistoryPage({ isDark }) {
             <option value="All">All Bug Types</option>
             {availableBugTypes.map((type) => (
               <option key={type} value={type} className="capitalize">
-                {type}
+                {formatBugTypeLabel(type)}
               </option>
             ))}
           </select>
