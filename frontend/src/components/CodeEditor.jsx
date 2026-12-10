@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef } from 'react';
 import * as monaco from 'monaco-editor';
 import editorWorker from 'monaco-editor/editor/editor.worker?worker';
 import tsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
@@ -19,9 +19,13 @@ if (typeof self !== 'undefined' && !self.MonacoEnvironment) {
 
 loader.config({ monaco });
 
+const EDITOR_FONT_FAMILY =
+  "'JetBrains Mono', 'Cascadia Code', Consolas, 'Courier New', monospace";
+
 /**
  * Controlled Monaco Editor component configured with locally bundled monaco-editor
- * and Vite workers (no CDN dependency), explicit dimensions, and ResizeObserver layout.
+ * and Vite workers (no CDN dependency), font remeasurement after web-font load,
+ * explicit font metrics, visible selection themes, and reliable layout sync.
  */
 const CodeEditor = memo(function CodeEditor({
   value = '',
@@ -35,16 +39,42 @@ const CodeEditor = memo(function CodeEditor({
 }) {
   const containerRef = useRef(null);
   const editorRef = useRef(null);
+  const monacoRef = useRef(null);
   const shortcutRef = useRef(onAnalyzeShortcut);
 
   useEffect(() => {
     shortcutRef.current = onAnalyzeShortcut;
   }, [onAnalyzeShortcut]);
 
+  const syncEditorMetrics = useCallback(() => {
+    if (monacoRef.current) {
+      monacoRef.current.editor.remeasureFonts();
+    }
+    if (editorRef.current) {
+      editorRef.current.layout();
+    }
+  }, []);
+
   useEffect(() => {
     const node = containerRef.current;
     let rafId = null;
     let observer = null;
+    let cancelled = false;
+
+    const handleFontsLoaded = () => {
+      if (cancelled) return;
+      syncEditorMetrics();
+      rafId = requestAnimationFrame(() => {
+        if (!cancelled) {
+          syncEditorMetrics();
+        }
+      });
+    };
+
+    if (typeof document !== 'undefined' && document.fonts) {
+      document.fonts.ready.then(handleFontsLoaded);
+      document.fonts.addEventListener?.('loadingdone', handleFontsLoaded);
+    }
 
     if (node && typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(() => {
@@ -61,21 +91,33 @@ const CodeEditor = memo(function CodeEditor({
     }
 
     return () => {
+      cancelled = true;
+      if (typeof document !== 'undefined' && document.fonts) {
+        document.fonts.removeEventListener?.('loadingdone', handleFontsLoaded);
+      }
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
       }
       if (observer) {
         observer.disconnect();
       }
-      if (editorRef.current) {
-        editorRef.current.dispose();
-        editorRef.current = null;
-      }
+      editorRef.current = null;
+      monacoRef.current = null;
     };
-  }, []);
+  }, [syncEditorMetrics]);
 
   const monacoLanguage = MONACO_LANGUAGE_MAP[language] || 'python';
   const monacoTheme = isDark ? 'bugsense-dark' : 'bugsense-light';
+
+  useEffect(() => {
+    if (editorRef.current) {
+      requestAnimationFrame(() => {
+        if (editorRef.current) {
+          editorRef.current.layout();
+        }
+      });
+    }
+  }, [monacoLanguage, monacoTheme]);
 
   const handleBeforeMount = (monacoInstance) => {
     monacoInstance.editor.defineTheme('bugsense-dark', {
@@ -85,6 +127,10 @@ const CodeEditor = memo(function CodeEditor({
       colors: {
         'editor.background': '#09111e',
         'editorGutter.background': '#09111e',
+        'editor.lineHighlightBackground': '#ffffff0a',
+        'editor.selectionBackground': '#3b5bdb66',
+        'editor.inactiveSelectionBackground': '#3b5bdb33',
+        'editor.selectionHighlightBackground': '#3b5bdb29',
       },
     });
 
@@ -98,20 +144,29 @@ const CodeEditor = memo(function CodeEditor({
         'editorLineNumber.foreground': '#94a3b8',
         'editorLineNumber.activeForeground': '#475569',
         'editorCursor.foreground': '#4f46e5',
-        'editor.selectionBackground': '#6366f12e',
+        'editor.lineHighlightBackground': '#0f172a08',
+        'editor.selectionBackground': '#4f46e555',
+        'editor.inactiveSelectionBackground': '#4f46e522',
+        'editor.selectionHighlightBackground': '#4f46e51c',
       },
     });
   };
 
   const handleEditorMount = (editor, monacoInstance) => {
     editorRef.current = editor;
-    // Measure immediately and on next animation frame so Monaco never stays 5x5
-    editor.layout();
-    requestAnimationFrame(() => {
-      if (editorRef.current) {
-        editorRef.current.layout();
-      }
-    });
+    monacoRef.current = monacoInstance;
+
+    // Remeasure loaded web fonts & measure container immediately and on next frame
+    syncEditorMetrics();
+    requestAnimationFrame(syncEditorMetrics);
+
+    if (typeof document !== 'undefined' && document.fonts) {
+      document.fonts.ready.then(() => {
+        if (editorRef.current === editor) {
+          syncEditorMetrics();
+        }
+      });
+    }
 
     if (!readOnly) {
       editor.addCommand(
@@ -130,7 +185,7 @@ const CodeEditor = memo(function CodeEditor({
       ref={containerRef}
       aria-label={ariaLabel}
       style={{ height, minHeight: height }}
-      className="w-full overflow-hidden rounded-xl border border-slate-300/70 bg-[#f8fafc] shadow-[inset_0_1px_3px_rgba(15,23,42,0.06)] transition-[border-color] focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 dark:border-white/10 dark:bg-[#09111e] dark:shadow-none"
+      className="w-full min-w-0 overflow-hidden rounded-xl border border-slate-300/70 bg-[#f8fafc] shadow-[inset_0_1px_3px_rgba(15,23,42,0.06)] focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 dark:border-white/10 dark:bg-[#09111e] dark:shadow-none"
     >
       <Editor
         height={height}
@@ -159,21 +214,24 @@ const CodeEditor = memo(function CodeEditor({
         options={{
           readOnly,
           minimap: { enabled: false },
-          fontSize: 13.5,
-          lineHeight: 21,
-          fontFamily:
-            "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+          fontSize: 14,
+          lineHeight: 22,
+          letterSpacing: 0,
+          fontLigatures: false,
+          fontFamily: EDITOR_FONT_FAMILY,
           scrollBeyondLastLine: false,
-          automaticLayout: false,
-          padding: { top: 16, bottom: 16 },
+          automaticLayout: true,
+          padding: { top: 12, bottom: 12 },
           lineNumbersMinChars: 3,
           lineDecorationsWidth: 12,
-          wordWrap: 'on',
+          wordWrap: 'off',
           tabSize: 4,
-          renderLineHighlight: 'none',
+          renderLineHighlight: 'line',
           occurrencesHighlight: 'off',
           matchBrackets: 'never',
           smoothScrolling: false,
+          cursorSmoothCaretAnimation: 'off',
+          roundedSelection: false,
           cursorBlinking: 'solid',
           renderWhitespace: 'none',
           folding: false,

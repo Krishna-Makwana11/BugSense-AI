@@ -35,7 +35,7 @@ const FallbackCodeEditor = memo(function FallbackCodeEditor({
         readOnly={readOnly}
         spellCheck={false}
         placeholder={`Paste or write your ${language} code here...`}
-        className="font-mono h-full w-full resize-none bg-transparent p-4 text-[13.5px] leading-[21px] text-slate-900 placeholder-slate-500 focus:outline-none dark:text-slate-100 dark:placeholder-slate-500"
+        className="font-mono h-full w-full resize-none bg-transparent px-4 py-3 text-[14px] leading-[22px] text-slate-900 placeholder-slate-500 focus:outline-none dark:text-slate-100 dark:placeholder-slate-500"
       />
     </div>
   );
