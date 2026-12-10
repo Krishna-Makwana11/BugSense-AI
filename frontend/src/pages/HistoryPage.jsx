@@ -28,10 +28,10 @@ import {
   formatApiError,
   getHistory,
 } from '../api/client';
-import BugTypeBadge, { formatBugTypeLabel } from '../components/BugTypeBadge';
+import BugTypeBadge from '../components/BugTypeBadge';
 import CodePreview from '../components/CodePreview';
 import ResultCard from '../components/ResultCard';
-import { LANGUAGES } from '../utils/examples';
+import { formatBugTypeLabel, LANGUAGES } from '../utils/examples';
 import { preloadAnalyzeRoute } from '../utils/preload';
 
 const HISTORY_ROW_HEIGHT_DESKTOP = 148;

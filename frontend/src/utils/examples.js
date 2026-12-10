@@ -1,5 +1,19 @@
 export const LANGUAGES = ['Python', 'JavaScript', 'Java'];
 
+const BUG_TYPE_LABELS = {
+  'no bug': 'No Bug',
+  mismatch: 'Mismatch',
+};
+
+/**
+ * Formats raw bug_type values into display labels, mapping special statuses.
+ */
+export function formatBugTypeLabel(bugType) {
+  const raw = (bugType || 'other').trim();
+  const normalized = raw.toLowerCase();
+  return BUG_TYPE_LABELS[normalized] || raw || 'other';
+}
+
 /**
  * Maps display language names to Monaco Editor language identifiers.
  */

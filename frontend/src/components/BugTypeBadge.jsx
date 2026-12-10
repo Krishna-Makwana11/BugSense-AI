@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { formatBugTypeLabel } from '../utils/examples';
 
 const BUG_TYPE_STYLES = {
   'logic error':
@@ -38,20 +39,6 @@ const BUG_TYPE_STYLES = {
   other:
     'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
 };
-
-const BUG_TYPE_LABELS = {
-  'no bug': 'No Bug',
-  mismatch: 'Mismatch',
-};
-
-/**
- * Formats raw bug_type strings into display labels, mapping special statuses.
- */
-export function formatBugTypeLabel(bugType) {
-  const raw = (bugType || 'other').trim();
-  const normalized = raw.toLowerCase();
-  return BUG_TYPE_LABELS[normalized] || raw || 'other';
-}
 
 const DEFAULT_BADGE_STYLE =
   'bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700';
