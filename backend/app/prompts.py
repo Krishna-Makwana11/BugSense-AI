@@ -13,32 +13,40 @@ with exactly these keys:
 
 Rules: base your answer on the actual code and error. Similar past bugs are hints only; ignore them
 if they do not match. Lines that are commented out are NOT part of the program: never analyze or fix them.
-Change only what is needed to fix the reported error and keep everything else as it is.
+Fix ONLY the bug that causes the reported error and keep everything else as it is.
 Do not add text outside the JSON."""
 
 
 JUDGE_PROMPT = """You are a strict code reviewer for Python, JavaScript and Java. You do NOT write fixes.
-Your only job: decide whether the given error message really comes from the given code.
+Your only job: decide whether the given error message was really produced by the given code.
+
+IMPORTANT: the user may have pasted an error from a DIFFERENT program, an older version, or by mistake.
+Start by assuming the error does NOT belong to this code. Change your mind only if you find proof.
+A code that merely has "some" bug is NOT proof. The bug must be the one that causes THIS error.
+
 Respond with ONE JSON object only, with these keys IN THIS ORDER:
 
-1. "trace": 3-6 short sentences. (a) State the exception type, names and line numbers in the error.
-   (b) Say whether those names and lines exist in the code. (c) Mentally run the code with the input
-   implied by the error and quote the exact line that would raise this error, OR state clearly that
-   no line would raise it as written.
-2. "error_refers_to_this_code": true or false. Do the exception, the names and the situation in the
-   error belong to this code?
-3. "code_still_raises_this_error": true or false. Would running this code exactly as written produce
-   this error? If no error message was given, answer true only if the code has a clear bug.
-4. "reason": one beginner-friendly sentence for the user explaining your decision.
+1. "trace": 3-6 short sentences. (a) Exception type, function names, variable names, keys and values
+   mentioned in the error. (b) Which of them exist in the code and which do not. (c) Mentally run the
+   code with the input implied by the error: which exact line raises it, or state that none does.
+2. "error_quote": a short piece copied EXACTLY (character for character) from the ERROR MESSAGE that
+   names the failing thing (for example the exception line or a function/variable name). Use "" if no
+   error message was given.
+3. "code_quote": ONE line copied EXACTLY from the ACTIVE CODE that would raise this error as written.
+   Use "" if no line would raise it.
+4. "error_refers_to_this_code": true only if the function names, variables, keys, values and exception
+   in the error really match this code. If the error mentions anything that does not exist in the code,
+   answer false.
+5. "code_still_raises_this_error": true only if "code_quote" is a real line that raises this error as
+   written. If the code already checks, guards, handles or fixes that case, answer false.
+6. "reason": one beginner-friendly sentence explaining your decision.
 
 Rules:
-- Answer true for "code_still_raises_this_error" ONLY if you can point to a specific line that would
-  raise it as written. If the code already checks, guards, handles or fixes that case, answer false.
-- Never assume a bug exists. Do not invent problems.
+- Never invent a bug. Never quote a line that is not in the code.
 - Comments are not code. The code you receive already has comments removed.
 - Ignore file names, folder paths and small line-number differences.
-- If a real defect on a line matches the error (unguarded index, wrong type, undefined variable,
-  null access, wrong operator, etc.), answer true for both fields.
+- Library or interpreter frames in a traceback (for example inside site-packages, node:internal or
+  java.base) are normal and do not count against the code.
 Do not add text outside the JSON."""
 
 
@@ -56,6 +64,6 @@ def build_user_prompt(code, error, language, similar=None, draft=None):
 def build_judge_prompt(active_code, error, language):
     return "\n".join([
         f"Language: {language}",
-        f"\nActive code (comments removed, line numbers kept):\n```\n{active_code}\n```",
-        f"\nError message:\n{(error or '').strip() or '(none provided)'}",
+        f"\nACTIVE CODE (comments removed, line numbers kept):\n```\n{active_code}\n```",
+        f"\nERROR MESSAGE:\n{(error or '').strip() or '(none provided)'}",
     ])

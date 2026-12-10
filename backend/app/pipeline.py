@@ -1,13 +1,24 @@
 """Main analysis pipeline: pre-checks -> judge -> (RAG + optional fine-tuned draft) -> fix."""
+import re
+
 import requests
 
 from app.config import settings
 from app.llm import ask_gemini, ask_json
-from app.precheck import error_language_problem, has_executable_code, normalize, strip_comments
+from app.precheck import (
+    error_code_problem,
+    error_language_problem,
+    has_executable_code,
+    normalize,
+    strip_comments,
+)
 from app.prompts import JUDGE_PROMPT, build_judge_prompt, build_user_prompt
 
 MIN_SIMILARITY = 0.5
-JUDGE_KEYS = ["trace", "error_refers_to_this_code", "code_still_raises_this_error", "reason"]
+JUDGE_KEYS = [
+    "trace", "error_quote", "code_quote",
+    "error_refers_to_this_code", "code_still_raises_this_error", "reason",
+]
 
 
 def get_similar(code, error, language, k=3):
@@ -44,6 +55,16 @@ def _as_bool(value) -> bool:
     return bool(value)
 
 
+def _ws(text: str) -> str:
+    return re.sub(r"\s+", " ", str(text or "")).strip()
+
+
+def _quote_in(quote, text) -> bool:
+    """True only if the quoted text really exists in the text (whitespace-insensitive)."""
+    q = _ws(quote)
+    return bool(q) and q in _ws(text)
+
+
 def _special(kind, reason, detail, code, model):
     """Same response fields as a normal report, so the API contract and database stay unchanged."""
     return {
@@ -57,45 +78,54 @@ def _special(kind, reason, detail, code, model):
     }
 
 
+MISMATCH_HELP = (
+    "Make sure you pasted the error that was produced by running this exact code, "
+    "and that the selected language is correct."
+)
+
+
 def analyze(code: str, error: str, language: str) -> dict:
     gemini = settings.GEMINI_MODEL
+    has_error = bool((error or "").strip())
 
     # 1) Everything is commented out -> nothing to analyze (no AI call)
     if not has_executable_code(code, language):
         return _special(
             "mismatch",
             "All of the code you pasted is commented out, so there is nothing to analyze.",
-            "Remove the comment markers (# or // or /* */ or triple quotes) from the code you want checked, "
-            "then run the analysis again.",
+            "Remove the comment markers (# or // or /* */ or triple quotes) from the code you want "
+            "checked, then run the analysis again.",
             code, "pre-check (no AI used)",
         )
 
     # 2) Error clearly belongs to another language (no AI call)
     problem = error_language_problem(error, language)
     if problem:
-        return _special(
-            "mismatch", problem,
-            "Check that the selected language matches your code and that the error message was produced "
-            "by running this code.",
-            code, "pre-check (no AI used)",
-        )
+        return _special("mismatch", problem, MISMATCH_HELP, code, "pre-check (no AI used)")
 
-    # 3) Strict judge (no fix, no draft, comments removed)
+    # 3) Names / functions in the error do not exist in the code (no AI call)
+    problem = error_code_problem(error, code, language)
+    if problem:
+        return _special("mismatch", problem, MISMATCH_HELP, code, "pre-check (no AI used)")
+
+    # 4) Strict judge: must quote real evidence from the error and from the code
     active = strip_comments(code, language)
     judge = ask_json(JUDGE_PROMPT, build_judge_prompt(active, error, language), JUDGE_KEYS, temperature=0.0)
-    has_error = bool((error or "").strip())
-    refers = _as_bool(judge["error_refers_to_this_code"]) if has_error else True
-    raises = _as_bool(judge["code_still_raises_this_error"])
     reason = str(judge["reason"]).strip()
+    refers = _as_bool(judge["error_refers_to_this_code"]) if has_error else True
+    raises_claim = _as_bool(judge["code_still_raises_this_error"])
+
+    if has_error and refers and not _quote_in(judge.get("error_quote"), error):
+        refers = False                                   # evidence from the error was invented
+    raises_verified = raises_claim and _quote_in(judge.get("code_quote"), active)
 
     if not refers:
         return _special(
             "mismatch", reason or "The error message does not match this code.",
-            "The functions, variables or error type in your message were not found in this code. "
-            "Make sure you pasted the error produced by this exact code.",
+            "The functions, variables or error type in your message do not match this code. " + MISMATCH_HELP,
             code, gemini,
         )
-    if not raises:
+    if not raises_claim:
         return _special(
             "no bug", reason or "This code looks correct and would not cause this error.",
             "Your code already handles this case, so it would not produce the error you pasted. "
@@ -103,14 +133,19 @@ def analyze(code: str, error: str, language: str) -> dict:
             "If you still see a problem, run the code again and paste the latest error.",
             code, gemini,
         )
+    if not raises_verified:
+        return _special(
+            "mismatch", "Could not link this error to any specific line of your code.",
+            MISMATCH_HELP, code, gemini,
+        )
 
-    # 4) Real bug confirmed -> RAG + optional draft + fix
+    # 5) Real, verified bug -> RAG + optional draft + fix
     similar = get_similar(code, error, language)
     draft = get_draft(code, error, language)
     prompt = build_user_prompt(code, error, language, similar=similar, draft=draft)
     report = ask_gemini(prompt)
 
-    # 5) Safety net: a "fix" that changes nothing means the code was already correct
+    # 6) Safety net: a "fix" that changes nothing means the code was already correct
     if normalize(report["fixed_code"], language) == normalize(code, language):
         return _special(
             "no bug", reason or "This code looks correct and would not cause this error.",
