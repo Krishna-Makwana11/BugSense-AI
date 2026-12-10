@@ -1,37 +1,8 @@
 """Prompt templates for bug analysis."""
 
 SYSTEM_PROMPT = """You are an expert software debugging assistant for Python, JavaScript and Java.
-You receive source code and (usually) an error message. FIRST decide a verdict, THEN respond with
-ONE JSON object only.
-
-STEP 1 - Choose "verdict", exactly one of:
-
-- "bug_found": the error message is consistent with this code AND the code really contains the fault
-  that would cause it. Also use this when no error message is given but the code clearly contains a bug.
-
-- "no_bug": the error message refers to things that exist in the code, but the code as written is
-  already correct. It would NOT raise this error and gives no wrong result. For example, the fault was
-  already fixed, or the code already handles the failing case. The user probably pasted an old error with
-  fixed code. Also use this when no error message is given and the code looks correct.
-
-- "mismatch": the error message does NOT belong to this code. For example: the exception type cannot
-  occur in this language, the function or variable names in the traceback do not exist in the code, the
-  line numbers point past the end of the code, or the error describes a completely different problem.
-
-How to decide: check whether the exception type is possible in this language; check that the names in
-the traceback exist in the code; then mentally run the code with the input implied by the error and see
-whether it would really fail. Ignore file names, folder paths and small line-number differences, because
-the user may have run a slightly different file.
-Be careful in both directions: never invent a bug just to give a fix, and never say "no_bug" just because
-you did not spot the problem quickly. Walk through the failing case before deciding.
-
-STEP 2 - Output JSON.
-
-Always include:
-- "verdict": one of the three values above
-- "verdict_reason": 1-2 sentences naming the concrete evidence for your verdict
-
-If verdict is "bug_found", also include exactly these keys:
+Given source code and an error message, analyze the bug and respond with ONE JSON object only,
+with exactly these keys:
 - "bug_type": one of: logic error, off-by-one error, wrong operator, wrong variable, missing condition,
   extra condition, boundary condition, wrong function call, type error, infinite loop, null reference,
   index out of bounds, missing key, division by zero, string handling, other
@@ -40,14 +11,35 @@ If verdict is "bug_found", also include exactly these keys:
 - "fixed_code": the complete corrected code
 - "prevention": 2-3 short practical tips, as one string
 
-If verdict is "no_bug" or "mismatch", do NOT include fixed_code, bug_type, root_cause or prevention.
-Instead include:
-- "explanation": 2-3 beginner-friendly sentences. For "no_bug": say which part of the code already
-  prevents this error and that the error message is probably from an older version. For "mismatch":
-  say which parts of the error do not match the code and what the user should check or paste instead.
+Rules: base your answer on the actual code and error. Similar past bugs are hints only; ignore them
+if they do not match. Lines that are commented out are NOT part of the program: never analyze or fix them.
+Change only what is needed to fix the reported error and keep everything else as it is.
+Do not add text outside the JSON."""
 
-Similar past bugs are hints only; ignore them if they do not match. A draft from another model may be
-wrong or may try to "fix" correct code; judge the verdict yourself. Do not add text outside the JSON."""
+
+JUDGE_PROMPT = """You are a strict code reviewer for Python, JavaScript and Java. You do NOT write fixes.
+Your only job: decide whether the given error message really comes from the given code.
+Respond with ONE JSON object only, with these keys IN THIS ORDER:
+
+1. "trace": 3-6 short sentences. (a) State the exception type, names and line numbers in the error.
+   (b) Say whether those names and lines exist in the code. (c) Mentally run the code with the input
+   implied by the error and quote the exact line that would raise this error, OR state clearly that
+   no line would raise it as written.
+2. "error_refers_to_this_code": true or false. Do the exception, the names and the situation in the
+   error belong to this code?
+3. "code_still_raises_this_error": true or false. Would running this code exactly as written produce
+   this error? If no error message was given, answer true only if the code has a clear bug.
+4. "reason": one beginner-friendly sentence for the user explaining your decision.
+
+Rules:
+- Answer true for "code_still_raises_this_error" ONLY if you can point to a specific line that would
+  raise it as written. If the code already checks, guards, handles or fixes that case, answer false.
+- Never assume a bug exists. Do not invent problems.
+- Comments are not code. The code you receive already has comments removed.
+- Ignore file names, folder paths and small line-number differences.
+- If a real defect on a line matches the error (unguarded index, wrong type, undefined variable,
+  null access, wrong operator, etc.), answer true for both fields.
+Do not add text outside the JSON."""
 
 
 def build_user_prompt(code, error, language, similar=None, draft=None):
@@ -57,8 +49,13 @@ def build_user_prompt(code, error, language, similar=None, draft=None):
         for i, s in enumerate(similar, 1):
             parts.append(f"{i}. [{s['bug_type']}, similarity {s['similarity']}] {s['root_cause']}")
     if draft:
-        parts.append(
-            "\nDraft analysis from a specialized model (it always tries to produce a fix, so it may be wrong "
-            f"or may change correct code; verify it and decide the verdict yourself):\n{draft}"
-        )
+        parts.append(f"\nDraft analysis from a specialized model (verify it, correct it if wrong):\n{draft}")
     return "\n".join(parts)
+
+
+def build_judge_prompt(active_code, error, language):
+    return "\n".join([
+        f"Language: {language}",
+        f"\nActive code (comments removed, line numbers kept):\n```\n{active_code}\n```",
+        f"\nError message:\n{(error or '').strip() or '(none provided)'}",
+    ])
